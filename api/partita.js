@@ -6420,7 +6420,14 @@ function creaFormazioni(
 
         profondita: pos.profondita,
 
-        lato: pos.lato
+        lato: pos.lato,
+
+        ruoliESPN:
+          etichettePosizioneGiocatore(p)
+            .map(function (e) {
+              return e.abbr || e.nome;
+            })
+            .join(" / ")
 
       };
 
@@ -6557,6 +6564,39 @@ function creaFormazioni(
           });
         })
       );
+
+
+    /*
+    DIAGNOSTICA: mostra, per ogni titolare, i dati che
+    ESPN manda davvero e in quale blocco è finito.
+    */
+
+    formazione.diagnostica =
+      [
+        portiere
+          ? { blocco: 0, g: portiere }
+          : null
+      ]
+        .concat(
+          blocchi.map(function (blocco, i) {
+            return blocco.map(function (t) {
+              return { blocco: i + 1, g: t };
+            });
+          }).reduce(function (a, b) {
+            return a.concat(b);
+          }, [])
+        )
+        .filter(Boolean)
+        .map(function (x) {
+          return {
+            blocco: x.blocco,
+            nome: x.g.nome,
+            formationPlace: x.g.posto === 99 ? null : x.g.posto,
+            ruoliESPN: x.g.ruoliESPN,
+            distanzaPortiere: x.g.profondita,
+            lato: x.g.lato
+          };
+        });
 
 
     // Testo pronto: (4-2-3-1): J. Butez, A. Valle, ...
