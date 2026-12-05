@@ -1753,7 +1753,7 @@ function creaMarcatori(plays) {
       AUTOGOL:
       controllato per primo, dato che
       un autogol non deve mai ricevere
-      il suffisso (R.).
+      il suffisso (Rig.).
       */
 
       const autorete =
@@ -1789,7 +1789,7 @@ function creaMarcatori(plays) {
         } else if (rigore) {
 
           giocatore =
-            giocatore + " (R.)";
+            giocatore + " (Rig.)";
 
         }
 
@@ -3866,13 +3866,10 @@ function creaStatistiche(data) {
    CSA  Ala sinistra avanzata
    ATT  Attaccante
 
-   Nel nome del giocatore le formazioni scrivono "SIGLA: Nome"
-   (es. "PT: J. Butez").
-
-   I MODULI e i ruoli che esistono in ognuno sono nella tabella
-   MODULI_RUOLI: ogni ruolo del modulo viene assegnato a un solo
-   giocatore, quindi non possono esserci due giocatori sulla
-   stessa posizione (es. due difensori destri).
+   NOTA: il sistema dei ruoli sotto (MODULI_RUOLI, ecc.) è
+   conservato ma NON è più usato da creaFormazioni, che ora
+   ordina i giocatori in base al modulo ESPN (portiere, poi
+   le righe del modulo, ognuna da sinistra a destra).
 ============================================================ */
 
 /*
@@ -4656,20 +4653,7 @@ const MODULI_RUOLI = [
 
 
 /* ============================================================
-   ASSEGNAZIONE RUOLI DAL MODULO
-
-   Il ruolo scritto da ESPN per ogni giocatore può essere quello
-   "abituale" e non quello usato in quella partita: per questo
-   due giocatori potrebbero risultare sulla stessa posizione.
-
-   1. dal modulo (es. 4-3-3) si prendono le varianti della tabella
-      MODULI_RUOLI (Classico, Falso Nueve, Offensivo, ...);
-   2. si sceglie la variante che spiega meglio i ruoli dei giocatori;
-   3. ogni giocatore viene abbinato a UN SOLO ruolo della variante.
-
-   Se il modulo manca (ad esempio prima dell'inizio della partita)
-   viene riconosciuto dai ruoli dei giocatori. Se non è possibile,
-   vengono usati i ruoli letti direttamente da ESPN.
+   ASSEGNAZIONE RUOLI DAL MODULO (CONSERVATA, NON PIÙ USATA)
 ============================================================ */
 
 const FAMIGLIA_RUOLO_FORMAZIONE = {
@@ -4768,9 +4752,6 @@ const LATO_RUOLO_FORMAZIONE = {
 
 /*
 SCHEMI "formationPlace" -> ruolo per i moduli più usati.
-Vengono usati SOLO per i giocatori per cui ESPN non scrive un
-ruolo preciso (es. solo "M") e come aiuto nei pareggi: il ruolo
-scritto da ESPN, quando è preciso, ha sempre la precedenza.
 */
 
 const SCHEMI_FORMATION_PLACE = {
@@ -5263,12 +5244,6 @@ function costoPosto(profilo, posto) {
 
   }
 
-  /*
-  Piccolo aiuto dallo schema formationPlace (se il modulo
-  lo conosce): serve a decidere i casi in pareggio,
-  senza mai superare gli indizi di ESPN.
-  */
-
   if (profilo.schema) {
 
     if (profilo.schema !== posto.codice) {
@@ -5469,12 +5444,7 @@ function contaCodici(profili) {
 
 /*
 Applica ai titolari il ruolo assegnato dal modulo.
-
-titolari: elenco di oggetti
-  { giocatore, cognomeBase, ruoloPartita, posto, indice, lato }
-
-Restituisce { nome, righe } della variante usata,
-oppure null se non è stato possibile (si tengono i ruoli ESPN).
+(CONSERVATA, NON PIÙ USATA)
 */
 
 function assegnaRuoliDaModulo(titolari, modulo) {
@@ -5560,12 +5530,6 @@ function assegnaRuoliDaModulo(titolari, modulo) {
 
     scelta =
       scegliVariante(candidati, profili);
-
-    /*
-    Se i ruoli non combaciano per niente con il modulo
-    scritto da ESPN (es. rombo scritto come 4-4-2),
-    si prova anche con tutte le varianti della tabella.
-    */
 
     const precisi =
       profili.filter(function (pr) {
@@ -5721,9 +5685,7 @@ function ruoloItaliano(ruolo, nomeEsteso) {
 
    ESPN restituisce spesso "coach"/"coaches" come ARRAY
    di oggetti (es. [{ firstName, lastName, displayName }]),
-   non come oggetto singolo. Il vecchio codice leggeva
-   direttamente r.coach.displayName, che su un array
-   risultava sempre undefined.
+   non come oggetto singolo.
 ============================================================ */
 
 function estraiAllenatore(r, data, idSquadra) {
@@ -5854,6 +5816,19 @@ function estraiAllenatore(r, data, idSquadra) {
 
 /* ============================================================
    FORMAZIONI
+
+   NUOVO METODO (ordine dal grafico ESPN):
+
+   1. prima il PORTIERE (il più in basso);
+   2. poi le righe del modulo dalla difesa all'attacco
+      (es. 4-2-3-1 = 4 difensori, 2 mediani, 3 trequartisti,
+      1 punta), ognuna scritta da SINISTRA a DESTRA;
+   3. le righe si ricavano dalla distanza dei ruoli ESPN dal
+      portiere (difensori, mediani, centrocampisti, ...);
+   4. nome = iniziale + punto + resto del nome (es. "J. Butez").
+
+   Il testo pronto è in formazioni.casa.testo / .trasferta.testo:
+   "(4-2-3-1): J. Butez, A. Moreno, ..., A. Douvikas"
 ============================================================ */
 
 function testoModulo(valore) {
@@ -5893,6 +5868,225 @@ function testoModulo(valore) {
 }
 
 
+/*
+Raccoglie le etichette di posizione ESPN del giocatore.
+*/
+
+function etichettePosizioneGiocatore(p) {
+
+  const atleta = p?.athlete || {};
+
+  const lista = [
+    p?.position,
+    p?.formationPosition,
+    p?.lineupPosition,
+    atleta?.position
+  ];
+
+  const risultati = [];
+
+  lista.forEach(function (v) {
+
+    if (!v) {
+      return;
+    }
+
+    if (typeof v === "string") {
+
+      risultati.push({
+        abbr: v.trim().toUpperCase(),
+        nome: v.trim().toLowerCase()
+      });
+
+      return;
+
+    }
+
+    if (typeof v === "object") {
+
+      risultati.push({
+        abbr: String(v.abbreviation || v.shortName || "").trim().toUpperCase(),
+        nome: String(v.displayName || v.name || v.text || "").trim().toLowerCase()
+      });
+
+    }
+
+  });
+
+  return risultati;
+
+}
+
+
+/*
+Distanza dal portiere: 0 portiere ... 5 attacco.
+null = sconosciuta.
+*/
+
+function profonditaRuoloGiocatore(abbr, nome) {
+
+  if (abbr === "SUB" || nome.includes("substitute")) {
+    return null;
+  }
+
+  if (abbr === "G" || abbr === "GK" || nome.includes("goalkeeper")) {
+    return 0;
+  }
+
+  if (
+    ["RWB", "LWB"].includes(abbr) ||
+    nome.includes("wing back") ||
+    nome.includes("wingback") ||
+    nome.includes("wing-back")
+  ) {
+    return 1.5;
+  }
+
+  if (["RB", "LB", "CD", "CD-L", "CD-R", "CB", "LCB", "RCB", "SW", "D"].includes(abbr)) {
+    return 1;
+  }
+
+  if (
+    nome.includes("defender") ||
+    nome.includes("sweeper") ||
+    nome.includes("back")
+  ) {
+    return 1;
+  }
+
+  if (
+    ["DM", "CDM", "DM-L", "DM-R"].includes(abbr) ||
+    nome.includes("defensive mid")
+  ) {
+    return 2;
+  }
+
+  if (["CM", "CM-L", "CM-R"].includes(abbr)) {
+    return 3;
+  }
+
+  if (["RM", "LM"].includes(abbr)) {
+    return 3.4;
+  }
+
+  if (
+    ["AM", "CAM", "AM-L", "AM-R", "SS"].includes(abbr) ||
+    nome.includes("attacking mid") ||
+    nome.includes("second striker")
+  ) {
+    return 4;
+  }
+
+  if (
+    ["RW", "LW", "RF", "LF"].includes(abbr) ||
+    nome.includes("winger")
+  ) {
+    return 4.6;
+  }
+
+  if (
+    ["CF", "CF-L", "CF-R", "F", "FW", "ST"].includes(abbr) ||
+    nome.includes("forward") ||
+    nome.includes("striker")
+  ) {
+    return 5;
+  }
+
+  if (
+    abbr === "M" ||
+    nome === "midfielder" ||
+    nome.includes("midfield")
+  ) {
+    return 3;
+  }
+
+  return null;
+
+}
+
+
+/*
+Lato: -1 sinistra, 0 centro, 1 destra.
+*/
+
+function latoRuoloGiocatore(abbr, nome) {
+
+  if (abbr.endsWith("-L")) {
+    return -1;
+  }
+
+  if (abbr.endsWith("-R")) {
+    return 1;
+  }
+
+  if (["LB", "LWB", "LM", "LW", "LF", "LCB"].includes(abbr)) {
+    return -1;
+  }
+
+  if (["RB", "RWB", "RM", "RW", "RF", "RCB"].includes(abbr)) {
+    return 1;
+  }
+
+  if (nome.includes("left")) {
+    return -1;
+  }
+
+  if (nome.includes("right")) {
+    return 1;
+  }
+
+  return 0;
+
+}
+
+
+function analizzaPosizioneGiocatore(p) {
+
+  const etichette = etichettePosizioneGiocatore(p);
+
+  let profondita = null;
+  let lato = 0;
+  let trovato = false;
+
+  for (const e of etichette) {
+
+    const d = profonditaRuoloGiocatore(e.abbr, e.nome);
+
+    if (d === null) {
+      continue;
+    }
+
+    const generico = ["M", "D", "F"].includes(e.abbr);
+
+    if (!trovato) {
+
+      profondita = d;
+      lato = latoRuoloGiocatore(e.abbr, e.nome);
+      trovato = true;
+
+      if (!generico) {
+        break;
+      }
+
+    } else if (!generico) {
+
+      profondita = d;
+      lato = latoRuoloGiocatore(e.abbr, e.nome);
+
+      break;
+
+    }
+
+  }
+
+  return {
+    profondita: profondita,
+    lato: lato
+  };
+
+}
+
+
 function creaFormazioni(
   data,
   home,
@@ -5922,45 +6116,44 @@ function creaFormazioni(
     const r of rosters
   ) {
 
+    const modulo =
+      testoModulo(r?.formation) ||
+      testoModulo(r?.formationUsed) ||
+      testoModulo(r?.formationName) ||
+      testoModulo(r?.lineup?.formation) ||
+      (
+        r?.team?.id &&
+        home?.team?.id &&
+        String(r.team.id) === String(home.team.id)
+          ? testoModulo(home?.formation)
+          : null
+      ) ||
+      (
+        r?.team?.id &&
+        away?.team?.id &&
+        String(r.team.id) === String(away.team.id)
+          ? testoModulo(away?.formation)
+          : null
+      ) ||
+      null;
+
+
     const formazione = {
 
-      /*
-      MODULO: appena ESPN lo pubblica (anche prima
-      dell'inizio della partita) viene preso subito,
-      da qualunque campo in cui compaia.
-      */
+      modulo: modulo,
 
-      modulo:
-        testoModulo(r?.formation) ||
-        testoModulo(r?.formationUsed) ||
-        testoModulo(r?.formationName) ||
-        testoModulo(r?.lineup?.formation) ||
-        (
-          r?.team?.id &&
-          home?.team?.id &&
-          String(r.team.id) === String(home.team.id)
-            ? testoModulo(home?.formation)
-            : null
-        ) ||
-        (
-          r?.team?.id &&
-          away?.team?.id &&
-          String(r.team.id) === String(away.team.id)
-            ? testoModulo(away?.formation)
-            : null
-        ) ||
-        null,
-
-allenatore:
-  estraiAllenatore(
-    r,
-    data,
-    r?.team?.id
-  ),
+      allenatore:
+        estraiAllenatore(
+          r,
+          data,
+          r?.team?.id
+        ),
 
       titolari: [],
 
-      riserve: []
+      riserve: [],
+
+      testo: ""
 
     };
 
@@ -5978,18 +6171,6 @@ allenatore:
     }
 
 
-    /*
-    Elenchi temporanei: i giocatori vengono
-    prima raccolti e poi ordinati per ruolo.
-    */
-
-    /*
-    FORMAZIONI PRIMA DELL'INIZIO DELLA PARTITA:
-    appena ESPN pubblica gli undici, ma non ha ancora
-    segnato "starter", i titolari sono i giocatori con
-    formationPlace da 1 a 11.
-    */
-
     const esisteTitolareEsplicito =
       giocatori.some(function (g) {
 
@@ -6002,42 +6183,38 @@ allenatore:
       });
 
 
-    const titolariOrdinabili = [];
+    const titolari = [];
 
-    const riserveOrdinabili = [];
+    const riserve = [];
 
 
-    for (
-      const p of giocatori
-    ) {
+    giocatori.forEach(function (p, ordine) {
 
       const atleta =
         p?.athlete ||
         p;
 
 
+      /*
+      NOME COMPLETO: iniziale + punto, poi tutto
+      il resto del nome e cognome (es. "J. Butez").
+      */
+
       const nomeCompleto =
-        atleta?.displayName ||
         atleta?.fullName ||
+        atleta?.displayName ||
         atleta?.shortName ||
         atleta?.name ||
         "";
 
-
-      /*
-      IMPORTANTE:
-      nelle formazioni viene restituito
-      ESCLUSIVAMENTE IL COGNOME.
-      */
-
-      const cognome =
+      const nome =
         ultimoCognome(
           nomeCompleto
         );
 
 
-      if (!cognome) {
-        continue;
+      if (!nome) {
+        return;
       }
 
 
@@ -6045,6 +6222,10 @@ allenatore:
         p?.jersey ||
         atleta?.jersey ||
         null;
+
+
+      const posto =
+        Number(p?.formationPlace) || 99;
 
 
       const titolare =
@@ -6058,173 +6239,164 @@ allenatore:
         );
 
 
-      /*
-      RUOLO IN QUESTA PARTITA
-      */
-
-      const ruoloPartita =
-        trovaRuoloPartita(
-          p,
-          atleta
-        );
+      const pos =
+        analizzaPosizioneGiocatore(p);
 
 
-      /*
-      NOME GIOCATORE NELLE FORMAZIONI:
+      const oggetto = {
 
-      SIGLA: Cognome
-      es. "PT: J. Butez", "DS: G. Blu"
-      */
+        nome: nome,
 
-      const giocatore = {
+        numero: numero,
 
-        cognome:
-          ruoloPartita.sigla
-            ? ruoloPartita.sigla +
-              ": " +
-              cognome
-            : cognome,
+        posto: posto,
 
-        numero,
+        ordine: ordine,
 
-        ruolo:
-          ruoloPartita.sigla,
+        profondita: pos.profondita,
 
-        ruoloEsteso:
-          ruoloPartita.codice
-            ? NOMI_RUOLI_FORMAZIONE[
-                ruoloPartita.codice
-              ]
-            : null,
-
-        ruoloESPN:
-          ruoloPartita.abbr,
-
-        titolare
+        lato: pos.lato
 
       };
 
 
       if (titolare) {
 
-        titolariOrdinabili.push({
-
-          giocatore,
-
-          cognomeBase:
-            cognome,
-
-          ruoloPartita,
-
-          indice:
-            ruoloPartita.indice,
-
-          lato:
-            ruoloPartita.lato,
-
-          posto:
-            Number(p?.formationPlace) || 99
-
-        });
+        titolari.push(oggetto);
 
       } else {
 
-        riserveOrdinabili.push({
+        riserve.push(oggetto);
 
-          giocatore,
+      }
 
-          reparto:
-            ruoloPartita.indice === 99
-              ? 9
-              : ruoloPartita.indice === 0
-                ? 0
-                : ruoloPartita.indice <= 5
-                  ? 1
-                  : ruoloPartita.indice <= 10
-                    ? 2
-                    : 3
+    });
 
+
+    // ---------- PORTIERE ----------
+
+    let indicePortiere =
+      titolari.findIndex(function (t) {
+        return t.profondita === 0;
+      });
+
+    if (indicePortiere === -1) {
+
+      indicePortiere =
+        titolari.findIndex(function (t) {
+          return t.posto === 1;
         });
 
-      }
-
     }
 
-
-    /*
-    RUOLI DI PARTITA DAL MODULO:
-    ogni ruolo del modulo viene assegnato a un solo
-    giocatore (nessun doppione, es. due terzini destri).
-    Se il modulo non è valido restano i ruoli letti da ESPN.
-    */
-
-    const esitoModulo =
-      assegnaRuoliDaModulo(
-        titolariOrdinabili,
-        formazione.modulo
-      );
-
-    if (esitoModulo) {
-
-      formazione.variante =
-        esitoModulo.nome;
-
-      if (!formazione.modulo) {
-
-        formazione.modulo =
-          esitoModulo.righe.join("-");
-
-      }
-
-    }
+    const portiere =
+      indicePortiere >= 0
+        ? titolari[indicePortiere]
+        : null;
 
 
-    /*
-    ORDINAMENTO TITOLARI:
-    1. ordine dei ruoli del modulo (PT, DD, DC, DS, ...)
-    2. sinistra -> destra (es. CD-L prima di CD-R)
-    3. formationPlace di ESPN come ultimo spareggio
-    I ruoli non riconosciuti finiscono in fondo.
-    */
+    const movimento =
+      titolari.filter(function (t, i) {
+        return i !== indicePortiere;
+      });
 
-    titolariOrdinabili.sort(function (a, b) {
+
+    // ---------- ORDINE PER DISTANZA DAL PORTIERE ----------
+
+    movimento.sort(function (a, b) {
+
+      const pa =
+        a.profondita === null ? 99 : a.profondita;
+
+      const pb =
+        b.profondita === null ? 99 : b.profondita;
 
       return (
-        (a.indice - b.indice) ||
-        (a.lato - b.lato) ||
-        (a.posto - b.posto)
+        (pa - pb) ||
+        (a.posto - b.posto) ||
+        (a.ordine - b.ordine)
       );
 
     });
 
 
-    /*
-    ORDINAMENTO RISERVE:
-    per reparto naturale (portieri, difensori,
-    centrocampisti, attaccanti) se ESPN lo fornisce.
-    A parità, l'ordine originale ESPN viene mantenuto.
-    */
+    // ---------- RIGHE DEL MODULO, SINISTRA -> DESTRA ----------
 
-    riserveOrdinabili.sort(function (a, b) {
+    const righe =
+      righeDaModulo(modulo);
 
-      return a.reparto - b.reparto;
+    let ordinati = [];
 
-    });
+    if (righe && movimento.length === 10) {
+
+      let inizio = 0;
+
+      for (const n of righe) {
+
+        const riga =
+          movimento
+            .slice(inizio, inizio + n)
+            .sort(function (a, b) {
+
+              return (
+                (a.lato - b.lato) ||
+                (a.posto - b.posto) ||
+                (a.ordine - b.ordine)
+              );
+
+            });
+
+        ordinati = ordinati.concat(riga);
+
+        inizio += n;
+
+      }
+
+    } else {
+
+      ordinati = movimento;
+
+    }
+
+
+    const titolariFinali =
+      portiere
+        ? [portiere].concat(ordinati)
+        : ordinati;
 
 
     formazione.titolari =
-      titolariOrdinabili.map(
-        function (x) {
-          return x.giocatore;
-        }
-      );
+      titolariFinali.map(function (t) {
+
+        return {
+          cognome: t.nome,
+          numero: t.numero,
+          titolare: true
+        };
+
+      });
+
 
     formazione.riserve =
-      riserveOrdinabili.map(
-        function (x) {
-          return x.giocatore;
-        }
-      );
+      riserve.map(function (t) {
+
+        return {
+          cognome: t.nome,
+          numero: t.numero,
+          titolare: false
+        };
+
+      });
+
+
+    // Testo pronto: (4-2-3-1): J. Butez, A. Valle, ...
+    formazione.testo =
+      "(" + (modulo || "") + "): " +
+      formazione.titolari
+        .map(function (t) {
+          return t.cognome;
+        })
+        .join(", ");
 
 
     const idSquadra =
@@ -6233,8 +6405,8 @@ allenatore:
 
     if (
       idSquadra &&
-      idSquadra ===
-        home?.team?.id
+      String(idSquadra) ===
+        String(home?.team?.id)
     ) {
 
       risultato.casa =
@@ -6245,8 +6417,8 @@ allenatore:
 
     if (
       idSquadra &&
-      idSquadra ===
-        away?.team?.id
+      String(idSquadra) ===
+        String(away?.team?.id)
     ) {
 
       risultato.trasferta =
@@ -6662,15 +6834,6 @@ function creaRigori(data, competition) {
   // 4. CONTROLLO FINALE
   // ============================================================
 
-  /*
-   * Se ESPN dichiara esplicitamente lo shootout,
-   * lo consideriamo valido.
-   *
-   * Se invece abbiamo due punteggi di shootout validi
-   * e differenti, lo consideriamo valido anche se il testo
-   * non contiene chiaramente "shootout".
-   */
-
   const punteggiShootoutValidi =
     casa !== null &&
     trasferta !== null &&
@@ -6924,6 +7087,8 @@ function creaDebugFormazioni(data) {
    sostituzioni, inizio/fine partita,
    inizio/fine tempi, interruzioni
    (es. infortuni) e tempo di recupero.
+
+   I GOL SU RIGORE VENGONO SCRITTI CON (Rig.).
 ============================================================ */
 
 function testoItalianoEvento(evento) {
@@ -6932,6 +7097,7 @@ function testoItalianoEvento(evento) {
   const giocatore = evento?.giocatore || null;
   const assist = evento?.assist || null;
   const squadra = evento?.squadra || null;
+  const rig = evento?.rigore ? " (Rig.)" : "";
 
   const suffissoSquadra =
     squadra ? ` (${squadra})` : "";
@@ -6942,8 +7108,8 @@ function testoItalianoEvento(evento) {
 
       return (
         giocatore
-          ? `Gol di ${giocatore}${suffissoSquadra}`
-          : `Gol${suffissoSquadra}`
+          ? `Gol di ${giocatore}${rig}${suffissoSquadra}`
+          : `Gol${rig}${suffissoSquadra}`
       ) + (
         assist
           ? ` - assist di ${assist}`
@@ -7126,6 +7292,98 @@ const TIPI_EVENTO_CRONACA = [
 ];
 
 
+/*
+Trasforma un play ESPN in evento.
+Un gol su rigore diventa tipo "Gol" con rigore = true:
+il testo riporta "(Rig.)". I rigori sbagliati/parati
+e la serie finale di rigori NON diventano gol.
+*/
+
+function eventoDaPlay(p) {
+
+  const raw = String(
+    (p?.text || "") + " " +
+    (p?.description || "") + " " +
+    (p?.type?.text || "") + " " +
+    (p?.type?.name || "")
+  ).toLowerCase();
+
+  let tipo =
+    traduciEvento(
+      tipoEvento(p)
+    );
+
+  const autogol =
+    /own goal|own-goal|autogol/.test(raw);
+
+  const eRigore =
+    p?.penaltyKick === true ||
+    p?.scoringType?.name === "penalty" ||
+    p?.scoringType?.abbreviation === "PK" ||
+    /penalty/.test(raw);
+
+  const eGol =
+    p?.scoringPlay === true ||
+    p?.isScoringPlay === true ||
+    /\bscored\b|\bgoal\b|scoring/.test(raw);
+
+  const fallito =
+    /saved|missed|miss\b|shootout|shoot-out|awarded|conceded/.test(raw);
+
+  let rigore = false;
+
+  if (
+    !autogol &&
+    eRigore &&
+    eGol &&
+    !fallito
+  ) {
+
+    tipo = "Gol";
+
+    rigore = true;
+
+  }
+
+  const evento = {
+
+    minuto:
+      minutoEvento(p),
+
+    tipo:
+      tipo,
+
+    giocatore:
+      nomeGiocatore(p),
+
+    assist:
+      assistGiocatore(p),
+
+    squadra:
+      squadraEvento(p),
+
+    rigore:
+      rigore
+
+  };
+
+  /*
+  Il testo viene generato in italiano
+  a partire dai campi strutturati,
+  NON copiato dal testo originale ESPN
+  (che è in inglese).
+  */
+
+  evento.testo =
+    testoItalianoEvento(
+      evento
+    );
+
+  return evento;
+
+}
+
+
 function creaCronaca(
   plays
 ) {
@@ -7139,43 +7397,7 @@ function creaCronaca(
 
       .map(function (p) {
 
-        const tipo =
-          traduciEvento(
-            tipoEvento(p)
-          );
-
-        const evento = {
-
-          minuto:
-            minutoEvento(p),
-
-          tipo:
-            tipo,
-
-          giocatore:
-            nomeGiocatore(p),
-
-          assist:
-            assistGiocatore(p),
-
-          squadra:
-            squadraEvento(p)
-
-        };
-
-        /*
-        Il testo viene generato in italiano
-        a partire dai campi strutturati,
-        NON copiato dal testo originale ESPN
-        (che è in inglese).
-        */
-
-        evento.testo =
-          testoItalianoEvento(
-            evento
-          );
-
-        return evento;
+        return eventoDaPlay(p);
 
       })
 
@@ -7764,6 +7986,9 @@ async function handler(
         plays.map(
           function (p) {
 
+            const e =
+              eventoDaPlay(p);
+
             return {
 
               id:
@@ -7771,30 +7996,22 @@ async function handler(
                 null,
 
               minuto:
-                minutoEvento(p),
+                e.minuto,
 
               tipo:
-                traduciEvento(
-                  tipoEvento(p)
-                ),
+                e.tipo,
 
               giocatore:
-                nomeGiocatore(p),
+                e.giocatore,
 
               assist:
-                assistGiocatore(p),
+                e.assist,
 
               squadra:
-                squadraEvento(p),
+                e.squadra,
 
               testo:
-  testoItalianoEvento({
-    minuto: minutoEvento(p),
-    tipo: traduciEvento(tipoEvento(p)),
-    giocatore: nomeGiocatore(p),
-    assist: assistGiocatore(p),
-    squadra: squadraEvento(p)
-  })
+                e.testo
 
             };
 
