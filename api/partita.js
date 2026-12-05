@@ -5817,18 +5817,24 @@ function estraiAllenatore(r, data, idSquadra) {
 /* ============================================================
    FORMAZIONI
 
-   NUOVO METODO (ordine dal grafico ESPN):
+   METODO (blocchi del modulo, dal portiere verso l'attacco):
 
-   1. prima il PORTIERE (il più in basso);
-   2. poi le righe del modulo dalla difesa all'attacco
-      (es. 4-2-3-1 = 4 difensori, 2 mediani, 3 trequartisti,
-      1 punta), ognuna scritta da SINISTRA a DESTRA;
-   3. le righe si ricavano dalla distanza dei ruoli ESPN dal
-      portiere (difensori, mediani, centrocampisti, ...);
-   4. nome = iniziale + punto + resto del nome (es. "J. Butez").
+   1. PORTIERE = il giocatore più vicino alla porta (ruolo G,
+      oppure formationPlace 1). Si scrive per primo.
+   2. Il MODULO si divide in BLOCCHI (righe). Esempio 4-2-3-1:
+      blocco 1 = 4 difensori, blocco 2 = 2 mediani,
+      blocco 3 = 3 trequartisti, blocco 4 = 1 attaccante.
+   3. I 10 giocatori di movimento si mettono in fila per
+      VICINANZA AL PORTIERE; poi si tagliano nei blocchi:
+      i primi 4 formano il blocco 1, i 2 successivi il blocco 2,
+      i 3 successivi il blocco 3, l'ultimo il blocco 4.
+   4. Dentro OGNI blocco i giocatori si scrivono da SINISTRA
+      a DESTRA.
+   5. Nome = iniziale + punto + resto del nome (es. "J. Butez").
 
    Il testo pronto è in formazioni.casa.testo / .trasferta.testo:
-   "(4-2-3-1): J. Butez, A. Moreno, ..., A. Douvikas"
+   "(4-2-3-1): J. Butez, ..., A. Douvikas"
+   formazioni.casa.blocchi mostra i blocchi uno per uno.
 ============================================================ */
 
 function testoModulo(valore) {
@@ -5869,7 +5875,8 @@ function testoModulo(valore) {
 
 
 /*
-Raccoglie le etichette di posizione ESPN del giocatore.
+Raccoglie le etichette di posizione ESPN del giocatore
+(ruolo che ha in questa partita, poi quello abituale).
 */
 
 function etichettePosizioneGiocatore(p) {
@@ -5880,6 +5887,8 @@ function etichettePosizioneGiocatore(p) {
     p?.position,
     p?.formationPosition,
     p?.lineupPosition,
+    p?.positionName,
+    p?.positionAbbreviation,
     atleta?.position
   ];
 
@@ -5919,8 +5928,11 @@ function etichettePosizioneGiocatore(p) {
 
 
 /*
-Distanza dal portiere: 0 portiere ... 5 attacco.
-null = sconosciuta.
+VICINANZA AL PORTIERE (profondità):
+0 = portiere, 1 = difensori, 1.5 = terzini a tutta fascia,
+2 = mediani, 3 = centrocampisti, 3.4 = esterni di centrocampo,
+4 = trequartisti, 4.6 = ali, 5 = attaccanti.
+null = sconosciuta (ruolo mancante).
 */
 
 function profonditaRuoloGiocatore(abbr, nome) {
@@ -6011,19 +6023,20 @@ Lato: -1 sinistra, 0 centro, 1 destra.
 
 function latoRuoloGiocatore(abbr, nome) {
 
-  if (abbr.endsWith("-L")) {
+  // ruoli larghi (terzini, esterni, ali): più esterni di tutti
+  if (["LB", "LWB", "LM", "LW", "LF"].includes(abbr)) {
+    return -2;
+  }
+
+  if (["RB", "RWB", "RM", "RW", "RF"].includes(abbr)) {
+    return 2;
+  }
+
+  if (abbr.endsWith("-L") || abbr === "LCB") {
     return -1;
   }
 
-  if (abbr.endsWith("-R")) {
-    return 1;
-  }
-
-  if (["LB", "LWB", "LM", "LW", "LF", "LCB"].includes(abbr)) {
-    return -1;
-  }
-
-  if (["RB", "RWB", "RM", "RW", "RF", "RCB"].includes(abbr)) {
+  if (abbr.endsWith("-R") || abbr === "RCB") {
     return 1;
   }
 
@@ -6083,6 +6096,156 @@ function analizzaPosizioneGiocatore(p) {
     profondita: profondita,
     lato: lato
   };
+
+}
+
+
+/*
+SCHEMI formationPlace -> numero del blocco (0 = difesa).
+Servono SOLO per i giocatori di cui ESPN non scrive il ruolo:
+in quel caso la vicinanza al portiere si ricava dal
+formationPlace. Se il modulo non è qui, quei giocatori
+vengono messi in fondo.
+*/
+
+const BLOCCHI_FORMATION_PLACE = {
+
+  "4-4-2": {
+    2: 0, 3: 0, 5: 0, 6: 0,
+    4: 1, 7: 1, 8: 1, 11: 1,
+    9: 2, 10: 2
+  },
+
+  "4-3-3": {
+    2: 0, 3: 0, 5: 0, 6: 0,
+    4: 1, 8: 1, 10: 1,
+    7: 2, 9: 2, 11: 2
+  },
+
+  "4-2-3-1": {
+    2: 0, 3: 0, 5: 0, 6: 0,
+    4: 1, 8: 1,
+    7: 2, 10: 2, 11: 2,
+    9: 3
+  },
+
+  "4-1-4-1": {
+    2: 0, 3: 0, 5: 0, 6: 0,
+    4: 1,
+    7: 2, 8: 2, 10: 2, 11: 2,
+    9: 3
+  },
+
+  "4-3-1-2": {
+    2: 0, 3: 0, 5: 0, 6: 0,
+    4: 1, 7: 1, 8: 1,
+    10: 2,
+    9: 3, 11: 3
+  },
+
+  "3-5-2": {
+    4: 0, 5: 0, 6: 0,
+    2: 1, 3: 1, 7: 1, 8: 1, 10: 1,
+    9: 2, 11: 2
+  },
+
+  "3-4-3": {
+    4: 0, 5: 0, 6: 0,
+    2: 1, 3: 1, 8: 1, 10: 1,
+    7: 2, 9: 2, 11: 2
+  },
+
+  "5-3-2": {
+    2: 0, 3: 0, 4: 0, 5: 0, 6: 0,
+    7: 1, 8: 1, 10: 1,
+    9: 2, 11: 2
+  }
+
+};
+
+
+/*
+Divide i 10 giocatori di movimento nei BLOCCHI del modulo.
+
+1. ogni giocatore ha una "distanza dal portiere";
+2. chi non ha il ruolo la riceve dal formationPlace
+   (se il modulo è nello schema), altrimenti va in fondo;
+3. si mettono tutti in fila dal più vicino al più lontano;
+4. si taglia la fila nei blocchi (4, poi 2, poi 3, poi 1...);
+5. dentro ogni blocco: da sinistra a destra.
+*/
+
+function dividiInBlocchi(movimento, righe, modulo) {
+
+  const schema =
+    BLOCCHI_FORMATION_PLACE[
+      righe.join("-")
+    ] || null;
+
+  const maxRiga =
+    Math.max(righe.length - 1, 1);
+
+  movimento.forEach(function (t) {
+
+    if (t.profondita !== null) {
+
+      t.distanza = t.profondita;
+
+    } else if (
+      schema &&
+      schema[t.posto] !== undefined
+    ) {
+
+      // blocco -> distanza (da 1 = difesa a 5 = attacco)
+      t.distanza =
+        1 + (schema[t.posto] / maxRiga) * 4;
+
+    } else {
+
+      t.distanza = 99;
+
+    }
+
+  });
+
+  const infila =
+    movimento.slice().sort(function (a, b) {
+
+      return (
+        (a.distanza - b.distanza) ||
+        (a.posto - b.posto) ||
+        (a.ordine - b.ordine)
+      );
+
+    });
+
+  const blocchi = [];
+
+  let inizio = 0;
+
+  for (const n of righe) {
+
+    const blocco =
+      infila
+        .slice(inizio, inizio + n)
+        .sort(function (a, b) {
+
+          // SINISTRA -> DESTRA
+          return (
+            (a.lato - b.lato) ||
+            (a.posto - b.posto) ||
+            (a.ordine - b.ordine)
+          );
+
+        });
+
+    blocchi.push(blocco);
+
+    inizio += n;
+
+  }
+
+  return blocchi;
 
 }
 
@@ -6152,6 +6315,8 @@ function creaFormazioni(
       titolari: [],
 
       riserve: [],
+
+      blocchi: [],
 
       testo: ""
 
@@ -6273,7 +6438,7 @@ function creaFormazioni(
     });
 
 
-    // ---------- PORTIERE ----------
+    // ---------- 1. PORTIERE (il più vicino alla porta) ----------
 
     let indicePortiere =
       titolari.findIndex(function (t) {
@@ -6301,68 +6466,59 @@ function creaFormazioni(
       });
 
 
-    // ---------- ORDINE PER DISTANZA DAL PORTIERE ----------
-
-    movimento.sort(function (a, b) {
-
-      const pa =
-        a.profondita === null ? 99 : a.profondita;
-
-      const pb =
-        b.profondita === null ? 99 : b.profondita;
-
-      return (
-        (pa - pb) ||
-        (a.posto - b.posto) ||
-        (a.ordine - b.ordine)
-      );
-
-    });
-
-
-    // ---------- RIGHE DEL MODULO, SINISTRA -> DESTRA ----------
+    // ---------- 2. BLOCCHI DEL MODULO ----------
 
     const righe =
       righeDaModulo(modulo);
 
-    let ordinati = [];
+    let blocchi = [];
 
     if (righe && movimento.length === 10) {
 
-      let inizio = 0;
-
-      for (const n of righe) {
-
-        const riga =
-          movimento
-            .slice(inizio, inizio + n)
-            .sort(function (a, b) {
-
-              return (
-                (a.lato - b.lato) ||
-                (a.posto - b.posto) ||
-                (a.ordine - b.ordine)
-              );
-
-            });
-
-        ordinati = ordinati.concat(riga);
-
-        inizio += n;
-
-      }
+      blocchi =
+        dividiInBlocchi(
+          movimento,
+          righe,
+          modulo
+        );
 
     } else {
 
-      ordinati = movimento;
+      // modulo mancante/non valido: un solo blocco
+      // in ordine di vicinanza al portiere
+      blocchi = [
+        movimento.slice().sort(function (a, b) {
+
+          const pa =
+            a.profondita === null ? 99 : a.profondita;
+
+          const pb =
+            b.profondita === null ? 99 : b.profondita;
+
+          return (
+            (pa - pb) ||
+            (a.lato - b.lato) ||
+            (a.posto - b.posto) ||
+            (a.ordine - b.ordine)
+          );
+
+        })
+      ];
 
     }
 
 
-    const titolariFinali =
-      portiere
-        ? [portiere].concat(ordinati)
-        : ordinati;
+    // ---------- 3. ELENCO FINALE ----------
+
+    let titolariFinali = [];
+
+    if (portiere) {
+      titolariFinali.push(portiere);
+    }
+
+    blocchi.forEach(function (blocco) {
+      titolariFinali = titolariFinali.concat(blocco);
+    });
 
 
     formazione.titolari =
@@ -6387,6 +6543,20 @@ function creaFormazioni(
         };
 
       });
+
+
+    formazione.blocchi =
+      [
+        portiere
+          ? [portiere.nome]
+          : []
+      ].concat(
+        blocchi.map(function (blocco) {
+          return blocco.map(function (t) {
+            return t.nome;
+          });
+        })
+      );
 
 
     // Testo pronto: (4-2-3-1): J. Butez, A. Valle, ...
